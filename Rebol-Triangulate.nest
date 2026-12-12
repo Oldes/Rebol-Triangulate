@@ -1,20 +1,19 @@
-;-    .-.                                                                       
-;-   /'v'\   SISKIN-Builder project file                                        
-;-  (/uOu\)  https://github.com/Siskin-framework/Builder/                       
+;-    .-.
+;-   /'v'\   SISKIN-Builder project file
+;-  (/uOu\)  https://github.com/Siskin-framework/Builder/
 ;-===="="=======================================================================
-;-      For: https://github.com/Siskin-framework/Rebol-Triangulate              
+;-      For: https://github.com/Siskin-framework/Rebol-Triangulate
 ;-------------------------------------------------------------------------------
 
 github: @triangle
 compiler: gcc
 strip:    on
 
-version: 1.6.1
+version: 1.7.0
 
 include: %src/
 include: %triangle/src/
-file:    %triangle/src/triangle.c
-file:    %src/rebol-triangulate.c
+
 defines: TRILIBRARY
 flags:   [-O3 shared]
 
@@ -22,7 +21,34 @@ defines: [
 	NO_TIMER
 	REDUCED 	; to eliminate all features that are primarily of research interest
 	;CPU86
-	;CDT_ONLY   ; includes only constrained Delaunay triangulation algorithm
+	;; Only the constrained Delaunay triangulator is ever reached - the
+	;; command's switches are "pczevQg" and none of the meshing switches
+	;; (q, a, r, u, D, Y, S, s) can be given from Rebol. Leaves the results
+	;; bit for bit the same and takes ~14% off the stripped library.
+	CDT_ONLY
+]
+
+;; NOTE on optimization: -ffast-math (and -Ofast, which implies it) must NOT
+;; be used here. Triangle's orientation and incircle tests are Shewchuk's
+;; adaptive exact predicates, and they depend on IEEE arithmetic not being
+;; reassociated - the error-free transformations they are built from are
+;; exactly the expressions that -fassociative-math rewrites.
+
+;- extension sources are built out of the Rebol tree -------------
+;; Selects the amalgamated `rebol-extension.h` in the generated header.
+define: REB_EXT
+
+;- generate the extension header, command table and README --------
+;; Produces %src/gen-triangulate.h and %src/gen-triangulate.c from the
+;; declarative specification, and refreshes the reference section of
+;; %README.md from the same file.
+do %make-extension.r3 [%src/triangulate.reb --readme]
+
+files: [
+	%triangle/src/triangle.c
+	%src/triangulate-ext.c
+	%src/triangulate-commands.c
+	%src/gen-triangulate.c
 ]
 
 #if Linux? [
@@ -43,6 +69,11 @@ defines: [
 #if Posix? [
 	flag: fPIC
 	define: ANSI_DECLARATORS
+	;; Export only RX_Init/RX_Quit/RX_Call/RX_Abi. Everything else - all of
+	;; Triangle's internals included (`triangulate`, `exactinit`, `incircle`,
+	;; ...) - stays private to the library, so it cannot clash with a name
+	;; of the host or of another loaded extension.
+	flag: "-fvisibility=hidden"
 ]
 arch-x64: [
 	arch: x64
@@ -72,10 +103,6 @@ arch-x86: [
 
 arch-arm64: [
 	arch: arm64
-	;flags: ["-arch arm64"]
-	#if macOS? [
-		flags: "-target arm64-apple-darwin"
-	]
 	define: _FILE_OFFSET_BITS=64
 	define: __LP64__ ; has long (integer) 64 bits
 	define: __arm64__

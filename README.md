@@ -37,7 +37,7 @@ out: object [
 	v-points:        none
 	v-attributes:    none
 	v-edges:         none
-	v-norms:         none  
+	v-norms:         none
 ]
 
 triangulate inp out ;; the triangulation request
@@ -87,17 +87,45 @@ Edge    6 points:     2    -1  0  -10
 Edge    7 points:     3    -1  0  10
 
 OUT is an object of value:
-  points          vector!    #(vector! decimal! 64 10 [0.0 0.0 10.0 0.0 10.0 10.0 0.0 10.0 2.5 2.5])
-  attributes      none!      none
-  markers         vector!    #(vector! integer! 32 5 [1 1 1 1 0])
-  segments        vector!    #(vector! integer! 32 8 [1 0 2 1 3 2 0 3])
-  segment-markers vector!    #(vector! integer! 32 4 [1 1 1 1])
-  edges           vector!    #(vector! integer! 32 16 [3 0 0 4 4 3 4 1 1 2 2 4 0 1 2 3])
-  triangles       vector!    #(vector! integer! 32 12 [3 0 0 4 4 3 4 1 1 2 2 4])
-  v-points        vector!    #(vector! decimal! 64 8 [-2.5 5.0 7.5 5.0 5.0 -2.5 5.0 7.5])
-  v-attributes    none!      none
-  v-edges         vector!    #(vector! integer! 32 16 [0 -1 0 2 0 3 1 2 1 -1 1 3 2 -1 3 -1])
-  v-norms         vector!    #(vector! decimal! 64 16 [-10.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0])
+  points            vector!    length: 10 #(float64! [0.0 0.0 10.0 0.0 1...
+  attributes        none!      none
+  markers           vector!    length: 5 #(int32! [1 1 1 1 0])
+  segments          vector!    length: 8 #(int32! [1 0 2 1 3 2 0 3])
+  segment-markers   vector!    length: 4 #(int32! [1 1 1 1])
+  edges             vector!    length: 16 #(int32! [3 0 0 4 4 3 4 1 1 2 ...
+  triangles         vector!    length: 12 #(int32! [3 0 4 4 1 2 1 4 0 4 ...
+  v-points          vector!    length: 8 #(float64! [-2.5 5.0 7.5 5.0 5....
+  v-attributes      none!      none
+  v-edges           vector!    length: 16 #(int32! [0 -1 0 2 0 3 1 2 1 -...
+  v-norms           vector!    length: 16 #(float64! [-10.0 0.0 0.0 0.0 ...
+```
+
+`triangles` holds the corner indices of the four triangles, three per triangle -
+here every edge of the square together with the point in the middle.
+
+`v-norms` has two values per Voronoi edge. Only the rays - the edges whose
+second point is `-1` - carry a direction; the norms of the finite edges are zero.
+
+## Input fields
+
+Only `points` is required. Every other field may be missing or `none`.
+
+```rebol
+;Field       Type          Description
+points       #(f64!)       "Pairs of X/Y coordinates; at least three points"
+attributes   #(f64!)       "Attributes carried by the points; the same count for each of them"
+markers      #(i32!)       "One boundary marker per point"
+regions      #(f64!)       "Regions, four numbers each: X, Y, attribute and area constraint"
+report       logic!        "Prints the triangulation and the Voronoi diagram"
+```
+
+## Output fields
+
+The result object is filled in place and only where it already has a field, so
+declaring just the parts which are of interest is enough:
+
+```rebol
+out: object [edges: none] ;; we are interested only in the edges
 ```
 
 # Delaunay triangulation of a set of vertices
@@ -158,3 +186,28 @@ to draw line effects like:
 
 or:
 <img src="test/out/Spiral_Tribe.jpg">
+
+# Building
+
+The extension is built with the [Siskin builder](https://github.com/Siskin-framework/Builder):
+
+```
+siskin Rebol-Triangulate.nest
+```
+
+`%src/gen-triangulate.h` and `%src/gen-triangulate.c` - the command table, the
+word enums and the module's header - are generated from the declarative
+specification in `%src/triangulate.reb` by `%make-extension.r3`, which the nest
+file runs before the compilation.
+
+The same run (with `--readme`) refreshes the command reference below from the
+very same specification - everything from the `## Extension commands:` heading
+on is regenerated at each build and should not be edited by hand.
+
+## Extension commands:
+
+
+#### `triangulate` `:in` `:out`
+Triangulates a set of points; the results are stored in the output object
+* `in` `[object!]` Must have `points` as a 64bit decimal vector; see the README for the optional fields
+* `out` `[object!]` Only the fields which this object already has are filled in
