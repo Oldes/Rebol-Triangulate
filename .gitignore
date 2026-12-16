@@ -5,6 +5,10 @@
 !/src
 !/Rebol-Triangulate.nest
 !/README.md
+!/LICENSE
 !/test
 !/rebol
 !/ci-test.r3
+!*.r3
+*/gen-*
+.DS_Store
