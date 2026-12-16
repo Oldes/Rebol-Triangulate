@@ -1,124 +1,152 @@
-name: 'Rebol-Triangulate CI'
+#########################################################
+# This file is generated using make-workflow.r3 script! #
+#########################################################
+
+name: Rebol-Triangulate CI
 on:
-  # Triggers the workflow on push or pull request events but only for the master branch
   push:
-    branches: [ master ]
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - LICENSE*
+      - .gitignore
+      - .gitattributes
+      - .editorconfig
   pull_request:
-    branches: [ master ]
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - LICENSE*
+      - .gitignore
+      - .gitattributes
+      - .editorconfig
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
 jobs:
   windows:
-    strategy:
-      fail-fast: true
     runs-on: windows-latest
-
     steps:
     - name: Checkout repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@v5
 
     - name: Install Siskin Builder
-      uses: oldes/install-siskin@v0.17.0
+      uses: oldes/install-siskin@latest
 
-    - name: Build 64bit Rebol Triangulate extension
-      run: ./siskin Rebol-Triangulate.nest --msvc -o ./triangulate-windows-x64.rebx %triangulate-x64
-
-    - name: Build 32bit Rebol Triangulate extension
-      run: ./siskin Rebol-Triangulate.nest --msvc -o ./triangulate-windows-x86.rebx %triangulate-x86
-
-    - name: Install Rebol for extension test
-      uses: oldes/install-rebol@v3.17.0
+    - name: Install Siskin Builder (x86)
+      uses: oldes/install-siskin@latest
       with:
-        product: Bulk
+        arch: x86
+        name: siskin-x86
 
-    - name: Test Triangulate extension
-      run:  ./rebol3 ci-test.r3
+    - name: Set Siskin locations
+      shell: bash
+      run: |
+        tee -a "$GITHUB_ENV" <<EOF
+        SISKIN_TEMP=$RUNNER_TEMP/siskin
+        SISKIN_INSTALL=$GITHUB_WORKSPACE/deps
+        REBOL_MODULES_DIR=$GITHUB_WORKSPACE/build
+        EOF
 
+    - name: "[BUILD] Rebol/Triangulate extension x64"
+      run: ./siskin Rebol-Triangulate.nest -o build/triangulate-windows-x64.rebx --msvc triangulate-x64.rebx
 
-    ###############################################################################
-    # Collecting build artifacts...
-    - uses: actions/upload-artifact@v4
+    - name: "[BUILD] Rebol/Triangulate extension x86"
+      run: ./siskin Rebol-Triangulate.nest -o build/triangulate-windows-x86.rebx --msvc triangulate-x86.rebx
+
+    - name: "[BUILD] Rebol/Triangulate extension arm64"
+      run: ./siskin Rebol-Triangulate.nest -o build/triangulate-windows-arm64.rebx --msvc triangulate-arm64.rebx
+
+    - name: "[TEST] ci-test.r3 (x64)"
+      run: ./siskin --script ci-test.r3
+
+    - name: "[TEST] ci-test.r3 (x86)"
+      run: ./siskin-x86 --script ci-test.r3
+
+    - uses: actions/upload-artifact@v6
       with:
-        name: Rebol-Triangulate-CI-windows-${{github.run_id}}
-        path: ./triangulate-windows-*.rebx
+        name: Rebol-Triangulate CI-${{github.run_id}}-windows
+        path: build/*.rebx*
 
   linux:
-    strategy:
-      fail-fast: true
-      matrix:
-        os: [ubuntu-20.04]
-        #os: [ubuntu-20.04, ubuntu-18.04]
-
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    - name: Checkout repository
+      uses: actions/checkout@v5
 
-      - name: Install Siskin Builder
-        uses: oldes/install-siskin@v0.17.0
+    - name: Install Siskin Builder
+      uses: oldes/install-siskin@latest
 
-#      - name: Build 32bit Rebol Triangulate extension
-#        run: ./siskin Rebol-Triangulate.nest [%triangulate-linux-x86]
+    - name: Set Siskin locations
+      shell: bash
+      run: |
+        tee -a "$GITHUB_ENV" <<EOF
+        SISKIN_TEMP=$RUNNER_TEMP/siskin
+        SISKIN_INSTALL=$GITHUB_WORKSPACE/deps
+        REBOL_MODULES_DIR=$GITHUB_WORKSPACE/build
+        EOF
 
-      - name: Build 64bit Rebol Triangulate extension
-        run: ./siskin Rebol-Triangulate.nest %triangulate-x64
+    - name: "[INSTALL] 32bit gcc"
+      run: sudo apt-get update && sudo apt-get install -y gcc-multilib g++-multilib
 
-#      - name: Prepare 32bit Rebol Triangulate extension
-#        run:  |
-#          mv .\build\triangulate-linux-x86.so triangulate-linux-x86.rebx
-#          gzip -9 ./triangulate-linux-x86.rebx
+    - name: "[BUILD] Rebol/Triangulate extension x64"
+      run: ./siskin Rebol-Triangulate.nest -o build/triangulate-linux-x64.rebx --gzip triangulate-x64.rebx
 
-      - name: Prepare 64bit Rebol Triangulate extension
-        run:  mv ./build/triangulate-x64.so triangulate-linux-x64.rebx
+    - name: "[BUILD] Rebol/Triangulate extension x86"
+      run: ./siskin Rebol-Triangulate.nest -o build/triangulate-linux-x86.rebx --gzip triangulate-x86.rebx
 
-      - name: Install Rebol for extension test
-        uses: oldes/install-rebol@v3.17.0
-        with:
-          product: Bulk
+    - name: "[TEST] ci-test.r3 (x64)"
+      run: ./siskin --script ci-test.r3
 
-      - name: Test Triangulate extension
-        run:  ./rebol3 ci-test.r3
-
-      - name: Compress 64bit Rebol Triangulate extension
-        run:  gzip -9 ./triangulate-linux-x64.rebx
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Rebol-Triangulate-CI-linux-${{github.run_id}}
-          path: ./triangulate-linux-*
+    - uses: actions/upload-artifact@v6
+      with:
+        name: Rebol-Triangulate CI-${{github.run_id}}-linux
+        path: build/*.rebx*
 
   macos:
+    if: github.event_name == 'workflow_dispatch' || github.run_attempt > 1
     runs-on: macos-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    - name: Checkout repository
+      uses: actions/checkout@v5
 
-      - name: Install Siskin Builder
-        uses: oldes/install-siskin@v0.17.0
+    - name: Install Siskin Builder
+      uses: oldes/install-siskin@latest
+      with:
+        arch: aarch64
 
-      - name: Build x64 Rebol Triangulate extension
-        run: ./siskin Rebol-Triangulate.nest -o ./triangulate-macos-x64.rebx %triangulate-x64
+    - name: Install Siskin Builder (x64)
+      uses: oldes/install-siskin@latest
+      with:
+        arch: x86_64
+        name: siskin-x64
 
-      - name: Build arm64 Rebol Triangulate extension
-        run: ./siskin Rebol-Triangulate.nest -o ./triangulate-macos-arm64.rebx %triangulate-arm64
+    - name: Set Siskin locations
+      shell: bash
+      run: |
+        tee -a "$GITHUB_ENV" <<EOF
+        SISKIN_TEMP=$RUNNER_TEMP/siskin
+        SISKIN_INSTALL=$GITHUB_WORKSPACE/deps
+        REBOL_MODULES_DIR=$GITHUB_WORKSPACE/build
+        EOF
 
-      - name: Install Rebol for extension test
-        uses: oldes/install-rebol@v3.17.0
-        with:
-          product: Bulk
+    - name: "[BUILD] Rebol/Triangulate extension x64"
+      run: ./siskin Rebol-Triangulate.nest -o build/triangulate-macos-x64.rebx --gzip triangulate-x64.rebx
 
-      - name: Test Triangulate extension
-        run:  ./rebol3 ./ci-test.r3
+    - name: "[BUILD] Rebol/Triangulate extension arm64"
+      run: ./siskin Rebol-Triangulate.nest -o build/triangulate-macos-arm64.rebx --gzip triangulate-arm64.rebx
 
-      - name: Compress x64 Rebol Triangulate extension
-        run:  gzip -9 ./triangulate-macos-x64.rebx
+    - name: "[TEST] ci-test.r3 (x64)"
+      run: ./siskin-x64 --script ci-test.r3
 
-      - name: Compress arm64 Rebol Triangulate extension
-        run:  gzip -9 ./triangulate-macos-arm64.rebx
+    - name: "[TEST] ci-test.r3 (arm64)"
+      run: ./siskin --script ci-test.r3
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Rebol-Triangulate-CI-macos-${{github.run_id}}
-          path: ./triangulate-macos-*
+    - uses: actions/upload-artifact@v6
+      with:
+        name: Rebol-Triangulate CI-${{github.run_id}}-macos
+        path: build/*.rebx*
+

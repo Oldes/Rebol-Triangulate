@@ -114,15 +114,15 @@ arch-arm64: [
 
 eggs: [
 	"Rebol/triangulate extension x86" [
-		name:    %triangulate-x86
+		name:    %triangulate-x86.rebx
 		:arch-x86
 	]
 	"Rebol/triangulate extension x64" [
-		name:    %triangulate-x64
+		name:    %triangulate-x64.rebx
 		:arch-x64
 	]
 	"Rebol/triangulate extension arm64" [
-		name:    %triangulate-arm64
+		name:    %triangulate-arm64.rebx
 		:arch-arm64
 	]
 ]
